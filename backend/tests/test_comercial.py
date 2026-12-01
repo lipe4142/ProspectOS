@@ -74,7 +74,7 @@ def test_instagram_normalizado():
         normalizar_instagram("https://example.com/perfil")
 
 
-def test_proposta_com_qr_instagram():
+def test_proposta_com_link_instagram():
     pdf = gerar_proposta_pdf({"nome": "Empresa Teste"}, {
         "servicos": "Design personalizado\nLayout responsivo\nApresentação institucional\nIntegração com WhatsApp\nTestes e publicação",
         "inicial": "0", "mensal": "90", "prazo": "7 dias após receber os materiais e aprovar o escopo",
@@ -245,3 +245,20 @@ def test_logo_vetorial_sem_rasterizacao():
     from proposta_logo import CAMINHOS
     assert len(CAMINHOS) == 35
     assert all(cor and caminho.endswith(" h") for cor, caminho in CAMINHOS)
+
+
+@pytest.mark.parametrize("modo", ["original", "compat", "emergencia"])
+def test_proposta_sem_dependencia_qrcode(monkeypatch, modo):
+    import sys
+    monkeypatch.setitem(sys.modules, "qrcode", None)
+    dados = {
+        "cliente": "Empresa Teste",
+        "servicos": "Design personalizado\nLayout responsivo",
+        "inicial": "40", "mensal": "90",
+        "prazo": "7 dias após aprovação", "pagamento": "Mensal",
+        "validade": "7 dias", "instagram_flp": "@flpsystems",
+    }
+    opcoes = {} if modo == "original" else {modo: True}
+    pdf = gerar_proposta_pdf({}, dados, **opcoes)
+    assert pdf.startswith(b"%PDF")
+    assert b"https://www.instagram.com/flpsystems/" in pdf
