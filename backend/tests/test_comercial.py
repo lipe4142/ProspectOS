@@ -131,3 +131,40 @@ def test_prompt_demo_direcao_criativa_e_aprovacao():
     assert "Não use emojis" in prompt
     assert "HTML5 semântico e CSS3 puro" in prompt
     assert "Empresa exemplo" in prompt
+
+
+def test_proposta_prazo_com_espacos_unicode():
+    pdf = gerar_proposta_pdf({"nome": "Empresa Teste"}, {
+        "servicos": "• Design personalizado\n• Integração com WhatsApp",
+        "inicial": "60", "mensal": "90", "prazo": "7\u202fdias após aprovação",
+        "pagamento": "Valor inicial conforme acordado.", "validade": "7 dias",
+    })
+    assert pdf.startswith(b"%PDF")
+
+
+def test_proposta_recupera_sem_svg(monkeypatch):
+    from flask import Flask
+    import rotas_comercial as comercial
+
+    app = Flask(__name__)
+    app.register_blueprint(comercial.bp)
+    monkeypatch.setattr(comercial, "_lead", lambda _: {"nome": "Empresa Teste"})
+    original = comercial.gerar_proposta_pdf
+    tentativas = []
+
+    def gerar(lead, dados, *, usar_logo=True):
+        tentativas.append(usar_logo)
+        if usar_logo:
+            raise RuntimeError("Falha simulada de renderização SVG")
+        return original(lead, dados, usar_logo=False)
+
+    monkeypatch.setattr(comercial, "gerar_proposta_pdf", gerar)
+    resposta = app.test_client().post("/api/leads/abc/proposta.pdf", json={
+        "servicos": "Site responsivo", "inicial": "60", "mensal": "90",
+        "prazo": "7 dias após aprovação", "pagamento": "Mensal",
+        "validade": "7 dias",
+    })
+    assert tentativas == [True, False]
+    assert resposta.status_code == 200
+    assert resposta.mimetype == "application/pdf"
+    assert resposta.data.startswith(b"%PDF")
