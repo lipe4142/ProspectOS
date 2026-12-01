@@ -85,7 +85,10 @@ export function FerramentasComerciais({ lead }: { lead: Lead }) {
       a.remove()
       setTimeout(() => URL.revokeObjectURL(url), 30000)
       setPdfBaixado(true)
-      toast.success("PDF gerado. Revise antes de anexar no WhatsApp.")
+      const modo = resposta.headers.get("X-Proposta-Modo")
+      if (modo === "compativel") toast.success("PDF gerado em modo compatível. Revise antes de enviar.")
+      else if (modo === "sem-svg") toast.success("PDF gerado com assinatura textual. Revise antes de enviar.")
+      else toast.success("PDF gerado. Revise antes de anexar no WhatsApp.")
     } catch (e) { toast.error(e instanceof Error ? e.message : "Falha ao gerar proposta.") }
     finally { setOcupado(false) }
   }
