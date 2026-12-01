@@ -3,6 +3,7 @@ from datetime import date
 import logging
 
 from fpdf import FPDF
+from proposta_logo import desenhar_logo
 
 logger = logging.getLogger(__name__)
 PRETO = (12, 12, 12)
@@ -21,13 +22,17 @@ class PDFCompativel(FPDF):
         self.rect(0, 0, 210, 28, 'F')
         self.set_fill_color(*LARANJA)
         self.rect(0, 28, 210, 2, 'F')
-        self.set_text_color(255, 255, 255)
-        self.set_xy(12, 6)
-        self.set_font('Helvetica', 'B', 22)
-        self.cell(180, 9, 'FLP SYSTEMS')
-        self.set_xy(12, 17)
-        self.set_font('Helvetica', '', 10)
-        self.cell(180, 6, 'Software com precisão')
+        try:
+            desenhar_logo(self, 12, 3, 67, 24)
+        except Exception:
+            logger.exception("Logo indisponível no modelo de emergência.")
+            self.set_text_color(255, 255, 255)
+            self.set_xy(12, 6)
+            self.set_font('Helvetica', 'B', 22)
+            self.cell(180, 9, 'FLP SYSTEMS')
+            self.set_xy(12, 17)
+            self.set_font('Helvetica', '', 10)
+            self.cell(180, 6, 'Software com precisão')
         self.set_xy(12, 35)
         self.set_text_color(*PRETO)
 
