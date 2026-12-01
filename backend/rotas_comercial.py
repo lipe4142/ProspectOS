@@ -7,7 +7,9 @@ from datetime import date
 from decimal import Decimal, InvalidOperation
 
 from flask import Blueprint, jsonify, request, send_file
+import fpdf
 from fpdf import FPDF
+from proposta_compat import renderizar_proposta
 
 import db
 import ia
@@ -345,7 +347,7 @@ def inserir_qr_instagram(pdf, url):
     try:
         import qrcode
     except ImportError as exc:
-        raise ValueError("Instale a dependência qrcode para gerar o QR Code.") from exc
+        raise RuntimeError("Dependência qrcode indisponível.") from exc
     qr = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_M, box_size=1, border=4)
     qr.add_data(url)
     qr.make(fit=True)
@@ -391,7 +393,7 @@ def inserir_qr_instagram(pdf, url):
     pdf.set_y(y+altura)
 
 
-def gerar_proposta_pdf(lead, dados, *, usar_logo=True):
+def gerar_proposta_pdf(lead, dados, *, usar_logo=True, compat=False):
     cliente = _texto(dados, "cliente", 200) or lead.get("nome") or "Cliente"
     projeto = _texto(dados, "projeto", 200) or "Desenvolvimento de site profissional"
     servicos = _texto(dados, "servicos")
@@ -411,6 +413,11 @@ def gerar_proposta_pdf(lead, dados, *, usar_logo=True):
     if not all((servicos, prazo, pagamento, validade)):
         raise ValueError("Preencha serviços, prazo, pagamento e validade.")
     instagram = normalizar_instagram(_texto(dados, "instagram_flp", 200))
+    if compat:
+        return renderizar_proposta(
+            cliente, projeto, servicos, prazo, pagamento, validade,
+            _brl(inicial), _brl(mensal), instagram, extras if incluir else (),
+        )
     pdf = PropostaPDF(usar_logo=usar_logo)
     pdf.alias_nb_pages()
     pdf.set_title(_limpar("Proposta comercial - " + cliente))
@@ -613,18 +620,30 @@ def proposta(place_id):
     dados = request.get_json(silent=True)
     if not isinstance(dados, dict):
         return jsonify(erro="Dados inválidos."), 400
+    modo = "original"
+    versao = str(getattr(fpdf, "__version__", "desconhecida"))
     try:
         pdf = gerar_proposta_pdf(lead, dados)
     except ValueError as exc:
         return jsonify(erro=str(exc)), 400
     except Exception:
-        logger.exception("Falha ao renderizar proposta comercial; tentando novamente sem SVG.")
+        logger.exception("Falha ao renderizar proposta comercial (FPDF %s); tentando sem SVG.", versao)
+        modo = "sem-svg"
         try:
             pdf = gerar_proposta_pdf(lead, dados, usar_logo=False)
         except ValueError as exc:
             return jsonify(erro=str(exc)), 400
         except Exception:
-            logger.exception("Falha também na recuperação da proposta comercial.")
-            return jsonify(erro="Não foi possível gerar a proposta em PDF. Confira o ambiente Python e o arquivo logs/prospeccao.log."), 500
-    return send_file(io.BytesIO(pdf), mimetype="application/pdf", as_attachment=True,
-                     download_name="Proposta-FLP-Systems.pdf")
+            logger.exception("Falha no modelo sem SVG; usando renderização compatível.")
+            modo = "compativel"
+            try:
+                pdf = gerar_proposta_pdf(lead, dados, compat=True)
+            except ValueError as exc:
+                return jsonify(erro=str(exc)), 400
+            except Exception as exc:
+                logger.exception("Falha no modo compatível (FPDF %s).", versao)
+                return jsonify(erro=f"Falha ao gerar PDF ({type(exc).__name__}; FPDF {versao}). Consulte backend/logs/prospeccao.log."), 500
+    resposta = send_file(io.BytesIO(pdf), mimetype="application/pdf", as_attachment=True,
+                         download_name="Proposta-FLP-Systems.pdf")
+    resposta.headers["X-Proposta-Modo"] = modo
+    return resposta
