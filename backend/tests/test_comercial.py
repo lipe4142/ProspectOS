@@ -168,3 +168,43 @@ def test_proposta_recupera_sem_svg(monkeypatch):
     assert resposta.status_code == 200
     assert resposta.mimetype == "application/pdf"
     assert resposta.data.startswith(b"%PDF")
+
+
+def test_proposta_contingencia_quando_modelo_original_falha(monkeypatch):
+    from flask import Flask
+    import rotas_comercial as comercial
+
+    app = Flask(__name__)
+    app.register_blueprint(comercial.bp)
+    monkeypatch.setattr(comercial, "_lead", lambda _: {"nome": "Empresa de São Luís"})
+
+    def falhar(*args, **kwargs):
+        raise AttributeError("Simulação de API gráfica incompatível")
+
+    monkeypatch.setattr(comercial, "PropostaPDF", falhar)
+    resposta = app.test_client().post("/api/leads/abc/proposta.pdf", json={
+        "servicos": "• Design personalizado\n• Integração com WhatsApp",
+        "inicial": "40", "mensal": "90",
+        "prazo": "7 dias após receber os materiais e aprovar o escopo",
+        "pagamento": "Valor inicial conforme acordado.",
+        "validade": "7 dias", "instagram_flp": "@empresa.exemplo",
+    })
+    assert resposta.status_code == 200
+    assert resposta.mimetype == "application/pdf"
+    assert resposta.headers["X-Proposta-Modo"] == "compativel"
+    assert resposta.data.startswith(b"%PDF")
+    assert b"https://www.instagram.com/empresa.exemplo/" in resposta.data
+
+
+def test_contingencia_valida_campos_e_preserva_detalhes():
+    dados = {
+        "cliente": "Empresa de São Luís", "servicos": "Site responsivo",
+        "inicial": "40", "mensal": "90", "prazo": "7\u202fdias",
+        "pagamento": "Mensal", "validade": "7 dias",
+        "incluir_detalhes": True, "observacoes": "Detalhes do projeto.\n" * 120,
+    }
+    pdf = gerar_proposta_pdf({}, dados, compat=True)
+    assert pdf.startswith(b"%PDF")
+    assert b"/Count 1" not in pdf
+    with pytest.raises(ValueError):
+        gerar_proposta_pdf({}, {**dados, "mensal": "-1"}, compat=True)
