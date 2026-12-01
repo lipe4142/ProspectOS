@@ -24,9 +24,9 @@ export function FerramentasComerciais({ lead }: { lead: Lead }) {
   const [demo, setDemo] = useState<Demonstracao | null>(null)
   const [ocupado, setOcupado] = useState(false)
   const [pdfBaixado, setPdfBaixado] = useState(false)
-  const [incluirDetalhes, setIncluirDetalhes] = useState(false)
+  const [incluirDetalhes, setIncluirDetalhes] = useState(true)
   const [instagramFlp, setInstagramFlp] = useState(() => {
-    try { return localStorage.getItem("flp-prospect.instagram-comercial") || "" } catch { return "" }
+    try { return localStorage.getItem("flp-prospect.instagram-comercial") ?? "@flpsystems" } catch { return "@flpsystems" }
   })
   const { copiar } = useClipboard()
   const [proposta, setProposta] = useState<Proposta>({
@@ -86,8 +86,8 @@ export function FerramentasComerciais({ lead }: { lead: Lead }) {
       setTimeout(() => URL.revokeObjectURL(url), 30000)
       setPdfBaixado(true)
       const modo = resposta.headers.get("X-Proposta-Modo")
-      if (modo === "compativel") toast.success("PDF gerado em modo compatível. Revise antes de enviar.")
-      else if (modo === "sem-svg") toast.success("PDF gerado com assinatura textual. Revise antes de enviar.")
+      if (modo === "compativel") toast.success("PDF gerado com o modelo FLP em modo compatível. Revise antes de enviar.")
+      else if (modo === "sem-svg") toast.success("PDF gerado com o modelo vetorial FLP. Revise antes de enviar.")
       else toast.success("PDF gerado. Revise antes de anexar no WhatsApp.")
     } catch (e) { toast.error(e instanceof Error ? e.message : "Falha ao gerar proposta.") }
     finally { setOcupado(false) }
