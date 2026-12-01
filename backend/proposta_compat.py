@@ -106,34 +106,20 @@ def renderizar_proposta(cliente, projeto, servicos, prazo, pagamento, validade,
     texto('Proposta sujeita à aprovação das partes. Não constitui contrato.', 9, 'I')
 
     if instagram:
-        if pdf.get_y() + 34 > 279:
+        if pdf.get_y() + 23 > 279:
             pdf.add_page()
         y = pdf.get_y() + 2
-        try:
-            import qrcode
-            qr = qrcode.QRCode(box_size=1, border=4)
-            qr.add_data(instagram)
-            qr.make(fit=True)
-            matriz = qr.get_matrix()
-            passo = 28 / len(matriz)
-            pdf.set_fill_color(255, 255, 255)
-            pdf.rect(12, y, 28, 28, 'F')
-            pdf.set_fill_color(*PRETO)
-            for i, linha in enumerate(matriz):
-                for j, escuro in enumerate(linha):
-                    if escuro:
-                        pdf.rect(12 + j * passo, y + i * passo, passo, passo, 'F')
-            pdf.link(12, y, 28, 28, instagram)
-        except Exception:
-            logger.exception('QR indisponível no modo compatível; mantendo link do Instagram.')
-        pdf.set_xy(44, y + 3)
+        pdf.set_draw_color(*LARANJA)
+        pdf.set_fill_color(255, 255, 255)
+        pdf.rect(46, y, 118, 19, 'DF')
+        pdf.set_xy(51, y + 2)
         pdf.set_font('Helvetica', 'B', 11)
         pdf.set_text_color(*PRETO)
-        pdf.cell(150, 6, 'Acesse nosso Instagram', link=instagram)
-        pdf.set_xy(44, y + 11)
+        pdf.cell(108, 6, 'Acesse nosso Instagram', align='C', link=instagram)
+        pdf.set_xy(51, y + 9)
         pdf.set_font('Helvetica', '', 10)
-        pdf.cell(150, 6, '@' + instagram.rstrip('/').split('/')[-1], link=instagram)
-        pdf.set_xy(12, y + 30)
+        pdf.cell(108, 6, '@' + instagram.rstrip('/').split('/')[-1], align='C', link=instagram)
+        pdf.set_xy(12, y + 21)
 
     if any(valor for _, valor in extras):
         pdf.add_page()
