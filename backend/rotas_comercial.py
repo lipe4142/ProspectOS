@@ -8,6 +8,7 @@ from decimal import Decimal, InvalidOperation
 
 from flask import Blueprint, jsonify, request, send_file
 import fpdf
+from proposta_compat import renderizar_proposta
 from proposta_base import PDFVisualBase
 from proposta_logo import desenhar_logo
 
@@ -379,7 +380,7 @@ def inserir_qr_instagram(pdf, url):
     pdf.set_y(y+altura)
 
 
-def gerar_proposta_pdf(lead, dados, *, usar_logo=True, compat=False):
+def gerar_proposta_pdf(lead, dados, *, usar_logo=True, compat=False, emergencia=False):
     cliente = _texto(dados, "cliente", 200) or lead.get("nome") or "Cliente"
     projeto = _texto(dados, "projeto", 200) or "Desenvolvimento de site profissional"
     servicos = _texto(dados, "servicos")
@@ -399,6 +400,9 @@ def gerar_proposta_pdf(lead, dados, *, usar_logo=True, compat=False):
     if not all((servicos, prazo, pagamento, validade)):
         raise ValueError("Preencha serviços, prazo, pagamento e validade.")
     instagram = normalizar_instagram(_texto(dados, "instagram_flp", 200))
+    if emergencia:
+        return renderizar_proposta(cliente, projeto, servicos, prazo, pagamento, validade,
+                                   _brl(inicial), _brl(mensal), instagram, extras if incluir else ())
     classe = _PropostaVisualCompativel if compat else PropostaPDF
     pdf = classe(usar_logo=usar_logo)
     pdf.alias_nb_pages()
@@ -604,7 +608,7 @@ def proposta(place_id):
     except ValueError as exc:
         return jsonify(erro=str(exc)), 400
     except Exception:
-        logger.exception("Falha ao renderizar proposta comercial (FPDF %s); tentando sem SVG.", versao)
+        logger.exception("Falha ao renderizar proposta comercial (FPDF %s); tentando novamente.", versao)
         modo = "sem-svg"
         try:
             pdf = gerar_proposta_pdf(lead, dados, usar_logo=False)
@@ -617,9 +621,16 @@ def proposta(place_id):
                 pdf = gerar_proposta_pdf(lead, dados, compat=True)
             except ValueError as exc:
                 return jsonify(erro=str(exc)), 400
-            except Exception as exc:
-                logger.exception("Falha no modo compatível (FPDF %s).", versao)
-                return jsonify(erro=f"Falha ao gerar PDF ({type(exc).__name__}; FPDF {versao}). Consulte backend/logs/prospeccao.log."), 500
+            except Exception:
+                logger.exception("Falha no modelo visual compatível; tentando modelo de emergência.")
+                modo = "emergencia"
+                try:
+                    pdf = gerar_proposta_pdf(lead, dados, emergencia=True)
+                except ValueError as exc:
+                    return jsonify(erro=str(exc)), 400
+                except Exception as exc:
+                    logger.exception("Falha no modo de emergência (FPDF %s).", versao)
+                    return jsonify(erro=f"Falha ao gerar PDF ({type(exc).__name__}; FPDF {versao}). Consulte backend/logs/prospeccao.log."), 500
     resposta = send_file(io.BytesIO(pdf), mimetype="application/pdf", as_attachment=True,
                          download_name="Proposta-FLP-Systems.pdf")
     resposta.headers["X-Proposta-Modo"] = modo
