@@ -226,7 +226,9 @@ def demonstracao(place_id):
 
 
 def _limpar(texto):
-    return str(texto or "").replace("•", "-").replace("–", "-").replace("—", "-").replace("’", "'").encode("latin-1", "replace").decode("latin-1")
+    return (str(texto or "").replace("\u202f", " ").replace("\u00a0", " ")
+            .replace("•", "-").replace("–", "-").replace("—", "-").replace("’", "'")
+            .encode("latin-1", "replace").decode("latin-1"))
 
 
 _PRETO = (12, 12, 12)
@@ -235,8 +237,9 @@ _BRANCO = (255, 255, 255)
 
 
 class PropostaPDF(FPDF):
-    def __init__(self):
+    def __init__(self, usar_logo=True):
         super().__init__(format="A4")
+        self.usar_logo = usar_logo
 
     def header(self):
         self.set_fill_color(*_PRETO)
@@ -256,6 +259,8 @@ class PropostaPDF(FPDF):
         logo = (paths.caminho_recurso("frontend_dist", "flp-systems-dark.svg")
                 if paths.EMPACOTADO else paths.DIR_RECURSOS.parent / "frontend" / "public" / "flp-systems-dark.svg")
         try:
+            if not self.usar_logo:
+                raise FileNotFoundError("Logo desativada na recuperação do PDF.")
             svg = logo.read_text(encoding="utf-8")
             # O fpdf2 lida melhor com atributos fill do que com classes CSS do Illustrator.
             cores = dict(re.findall(r"\.([A-Za-z0-9_-]+)\s*\{\s*fill:(#[0-9A-Fa-f]{6});?\s*\}", svg))
@@ -386,7 +391,7 @@ def inserir_qr_instagram(pdf, url):
     pdf.set_y(y+altura)
 
 
-def gerar_proposta_pdf(lead, dados):
+def gerar_proposta_pdf(lead, dados, *, usar_logo=True):
     cliente = _texto(dados, "cliente", 200) or lead.get("nome") or "Cliente"
     projeto = _texto(dados, "projeto", 200) or "Desenvolvimento de site profissional"
     servicos = _texto(dados, "servicos")
@@ -406,7 +411,7 @@ def gerar_proposta_pdf(lead, dados):
     if not all((servicos, prazo, pagamento, validade)):
         raise ValueError("Preencha serviços, prazo, pagamento e validade.")
     instagram = normalizar_instagram(_texto(dados, "instagram_flp", 200))
-    pdf = PropostaPDF()
+    pdf = PropostaPDF(usar_logo=usar_logo)
     pdf.alias_nb_pages()
     pdf.set_title(_limpar("Proposta comercial - " + cliente))
     pdf.set_author("FLP Systems")
@@ -420,7 +425,13 @@ def gerar_proposta_pdf(lead, dados):
 
     def linhas(txt, largura, tamanho=11, estilo=""):
         fonte(tamanho, estilo=estilo)
-        return pdf.multi_cell(largura, 5.2, _limpar(txt), dry_run=True, output="LINES")
+        # Medição isolada: evita criar páginas temporárias e registrar recursos
+        # do cabeçalho/rodapé no documento definitivo.
+        medidor = FPDF(format="A4")
+        medidor.set_auto_page_break(False)
+        medidor.add_page()
+        medidor.set_font("Helvetica", estilo, tamanho)
+        return medidor.multi_cell(largura, 5.2, _limpar(txt), dry_run=True, output="LINES")
 
     def faixa(numero, titulo, reserva=24):
         if pdf.will_page_break(reserva):
@@ -523,7 +534,7 @@ def gerar_proposta_pdf(lead, dados):
     pdf.set_y(y+29)
 
     faixa("03","Prazo de entrega",43)
-    partes=re.match(r"^(\d+\s+(?:dias?|semanas?|meses?|mês|horas?))\s*(.*)$",prazo,re.I)
+    partes=re.match(r"^(\d+\s+(?:dias?|semanas?|meses?|mês|horas?))\s*(.*)$",_limpar(prazo),re.I)
     destaque=partes.group(1) if partes else ""
     complemento=partes.group(2).strip(" ,.-") if partes else prazo
     if complemento:
@@ -542,7 +553,7 @@ def gerar_proposta_pdf(lead, dados):
         pdf.set_draw_color(180,180,180)
         pdf.line(48,y+4,48,y+alt-4)
         fonte(24,_BRANCO,"B")
-        while pdf.get_string_width(destaque)>49 and pdf.font_size_pt>10:
+        while pdf.get_string_width(_limpar(destaque))>49 and pdf.font_size_pt>10:
             pdf.set_font_size(pdf.font_size_pt-1)
         pdf.set_xy(50,y+3)
         pdf.cell(49,alt-6,_limpar(destaque),align="C")
@@ -606,5 +617,14 @@ def proposta(place_id):
         pdf = gerar_proposta_pdf(lead, dados)
     except ValueError as exc:
         return jsonify(erro=str(exc)), 400
+    except Exception:
+        logger.exception("Falha ao renderizar proposta comercial; tentando novamente sem SVG.")
+        try:
+            pdf = gerar_proposta_pdf(lead, dados, usar_logo=False)
+        except ValueError as exc:
+            return jsonify(erro=str(exc)), 400
+        except Exception:
+            logger.exception("Falha também na recuperação da proposta comercial.")
+            return jsonify(erro="Não foi possível gerar a proposta em PDF. Confira o ambiente Python e o arquivo logs/prospeccao.log."), 500
     return send_file(io.BytesIO(pdf), mimetype="application/pdf", as_attachment=True,
                      download_name="Proposta-FLP-Systems.pdf")
