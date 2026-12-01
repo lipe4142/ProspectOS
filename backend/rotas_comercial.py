@@ -8,8 +8,8 @@ from decimal import Decimal, InvalidOperation
 
 from flask import Blueprint, jsonify, request, send_file
 import fpdf
-from fpdf import FPDF
-from proposta_compat import renderizar_proposta
+from proposta_base import PDFVisualBase
+from proposta_logo import desenhar_logo
 
 import db
 import ia
@@ -238,7 +238,7 @@ _LARANJA = (255, 99, 0)
 _BRANCO = (255, 255, 255)
 
 
-class PropostaPDF(FPDF):
+class PropostaPDF(PDFVisualBase):
     def __init__(self, usar_logo=True):
         super().__init__(format="A4")
         self.usar_logo = usar_logo
@@ -258,25 +258,8 @@ class PropostaPDF(FPDF):
         self.set_line_width(.4)
         self.line(86, 5, 86, 25)
         self.set_text_color(*_BRANCO)
-        logo = (paths.caminho_recurso("frontend_dist", "flp-systems-dark.svg")
-                if paths.EMPACOTADO else paths.DIR_RECURSOS.parent / "frontend" / "public" / "flp-systems-dark.svg")
-        try:
-            if not self.usar_logo:
-                raise FileNotFoundError("Logo desativada na recuperação do PDF.")
-            svg = logo.read_text(encoding="utf-8")
-            # O fpdf2 lida melhor com atributos fill do que com classes CSS do Illustrator.
-            cores = dict(re.findall(r"\.([A-Za-z0-9_-]+)\s*\{\s*fill:(#[0-9A-Fa-f]{6});?\s*\}", svg))
-            svg = re.sub(r'class="([^"]+)"', lambda m: f'fill="{cores[m[1]]}"' if m[1] in cores else m[0], svg)
-            svg = re.sub(r"<style[^>]*>.*?</style>", "", svg, flags=re.DOTALL)
-            self.image(io.BytesIO(svg.encode("utf-8")), x=12, y=4, w=67, h=24)
-        except Exception:
-            logger.warning("Logo SVG indisponível no PDF; usando assinatura textual.")
-            self.set_xy(15, 8)
-            self.set_font("Helvetica", "B", 19)
-            self.cell(180, 8, "FLP SYSTEMS")
-            self.set_xy(15, 19)
-            self.set_font("Helvetica", "", 10)
-            self.cell(180, 5, "software com precisão")
+        # Curvas oficiais derivadas do SVG, sem conversão de imagem em runtime.
+        desenhar_logo(self, 12, 4, 67, 24)
 
         self.set_y(38)
 
@@ -327,6 +310,9 @@ class PropostaPDF(FPDF):
                 for a in (.25,.5,.75):
                     for b in (.53,.73):
                         self.ellipse(x+s*a-.35,y+s*b-.35,.7,.7)
+
+
+_PropostaVisualCompativel = PropostaPDF
 
 
 def normalizar_instagram(valor):
@@ -413,12 +399,8 @@ def gerar_proposta_pdf(lead, dados, *, usar_logo=True, compat=False):
     if not all((servicos, prazo, pagamento, validade)):
         raise ValueError("Preencha serviços, prazo, pagamento e validade.")
     instagram = normalizar_instagram(_texto(dados, "instagram_flp", 200))
-    if compat:
-        return renderizar_proposta(
-            cliente, projeto, servicos, prazo, pagamento, validade,
-            _brl(inicial), _brl(mensal), instagram, extras if incluir else (),
-        )
-    pdf = PropostaPDF(usar_logo=usar_logo)
+    classe = _PropostaVisualCompativel if compat else PropostaPDF
+    pdf = classe(usar_logo=usar_logo)
     pdf.alias_nb_pages()
     pdf.set_title(_limpar("Proposta comercial - " + cliente))
     pdf.set_author("FLP Systems")
@@ -432,13 +414,7 @@ def gerar_proposta_pdf(lead, dados, *, usar_logo=True, compat=False):
 
     def linhas(txt, largura, tamanho=11, estilo=""):
         fonte(tamanho, estilo=estilo)
-        # Medição isolada: evita criar páginas temporárias e registrar recursos
-        # do cabeçalho/rodapé no documento definitivo.
-        medidor = FPDF(format="A4")
-        medidor.set_auto_page_break(False)
-        medidor.add_page()
-        medidor.set_font("Helvetica", estilo, tamanho)
-        return medidor.multi_cell(largura, 5.2, _limpar(txt), dry_run=True, output="LINES")
+        return pdf.linhas(_limpar(txt), largura)
 
     def faixa(numero, titulo, reserva=24):
         if pdf.will_page_break(reserva):
@@ -609,7 +585,8 @@ def gerar_proposta_pdf(lead, dados, *, usar_logo=True, compat=False):
             faixa(f"{i:02d}",titulo,22)
             fonte(11)
             pdf.multi_cell(190,5.5,_limpar(valor),new_x="LMARGIN",new_y="NEXT")
-    return bytes(pdf.output())
+    resultado = pdf.output(dest='S')
+    return resultado.encode('latin-1') if isinstance(resultado, str) else bytes(resultado)
 
 
 @bp.post("/api/leads/<path:place_id>/proposta.pdf")
@@ -634,7 +611,7 @@ def proposta(place_id):
         except ValueError as exc:
             return jsonify(erro=str(exc)), 400
         except Exception:
-            logger.exception("Falha no modelo sem SVG; usando renderização compatível.")
+            logger.exception("Falha na segunda tentativa; usando o modelo visual compatível.")
             modo = "compativel"
             try:
                 pdf = gerar_proposta_pdf(lead, dados, compat=True)
