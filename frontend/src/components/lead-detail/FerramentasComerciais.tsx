@@ -86,7 +86,8 @@ export function FerramentasComerciais({ lead }: { lead: Lead }) {
       setTimeout(() => URL.revokeObjectURL(url), 30000)
       setPdfBaixado(true)
       const modo = resposta.headers.get("X-Proposta-Modo")
-      if (modo === "compativel") toast.success("PDF gerado com o modelo FLP em modo compatível. Revise antes de enviar.")
+      if (modo === "emergencia") toast.warning("PDF gerado em layout simplificado de emergência. Revise antes de enviar.")
+      else if (modo === "compativel") toast.success("PDF gerado com o modelo FLP em modo compatível. Revise antes de enviar.")
       else if (modo === "sem-svg") toast.success("PDF gerado com o modelo vetorial FLP. Revise antes de enviar.")
       else toast.success("PDF gerado. Revise antes de anexar no WhatsApp.")
     } catch (e) { toast.error(e instanceof Error ? e.message : "Falha ao gerar proposta.") }
