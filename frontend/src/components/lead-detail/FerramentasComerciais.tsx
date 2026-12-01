@@ -158,14 +158,14 @@ export function FerramentasComerciais({ lead }: { lead: Lead }) {
         <img src="/flp-systems-dark.svg" alt="FLP Systems" className="hidden h-10 max-w-full object-contain dark:block" />
         <p className="text-xs text-muted-foreground">Valores sugeridos são editáveis. Confirme escopo, valores e prazos antes de enviar.</p>
         <label className="block space-y-1 text-sm">
-          <span className="font-medium">Instagram da FLP Systems (QR Code)</span>
+          <span className="font-medium">Instagram da FLP Systems (link clicável)</span>
           <Input disabled={ocupado} value={instagramFlp} maxLength={200} placeholder="@perfil ou link do Instagram" onChange={e => {
             const valor = e.target.value
             setInstagramFlp(valor)
             setPdfBaixado(false)
             try { localStorage.setItem("flp-prospect.instagram-comercial", valor) } catch { /* mantém valor nesta sessão */ }
           }} />
-          <span className="block text-xs text-muted-foreground">Salvo neste navegador. Se vazio, o PDF não exibirá QR Code. Use o perfil da FLP, não o do lead.</span>
+          <span className="block text-xs text-muted-foreground">Salvo neste navegador. Se vazio, o PDF não exibirá o card do Instagram. Use o perfil da FLP, não o do lead.</span>
         </label>
         <label className="flex items-start gap-2 rounded-lg border border-border p-3 text-sm"><input type="checkbox" checked={incluirDetalhes} disabled={ocupado} onChange={e => { setIncluirDetalhes(e.target.checked); setPdfBaixado(false) }} /><span><strong>Incluir anexo com detalhes do projeto</strong><br /><span className="text-xs text-muted-foreground">Desmarcado: proposta visual compacta conforme o modelo FLP. Marcado: inclui objetivo, benefícios, etapas, mensalidade e condições adicionais.</span></span></label>
         {grupos.map(grupo => <fieldset key={grupo.titulo} className="space-y-3 rounded-lg border border-border p-3">
