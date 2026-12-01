@@ -208,3 +208,40 @@ def test_contingencia_valida_campos_e_preserva_detalhes():
     assert b"/Count 1" not in pdf
     with pytest.raises(ValueError):
         gerar_proposta_pdf({}, {**dados, "mensal": "-1"}, compat=True)
+
+
+@pytest.mark.parametrize("compat", [False, True])
+def test_modelo_visual_referencia_duas_paginas(compat):
+    dados = {
+        "cliente": "ENERGIA SLZ - ENERGIA SOLAR",
+        "projeto": "Desenvolvimento de site profissional",
+        "servicos": "\n".join([
+            "Design personalizado com a identidade visual da empresa.",
+            "Layout responsivo para celular, tablet e computador.",
+            "Apresentação institucional, serviços e canais de contato.",
+            "Integração com WhatsApp e otimização básica para mecanismos de busca.",
+            "Testes de navegação e publicação após aprovação.",
+        ]),
+        "inicial": "300", "mensal": "99.99",
+        "prazo": "7 dias após receber os materiais e aprovar o escopo",
+        "pagamento": "Valor inicial conforme acordado. Mensalidade com vencimento definido na contratação.",
+        "validade": "7 dias", "instagram_flp": "@flpsystems",
+        "incluir_detalhes": True,
+        "objetivo": "Fortalecer a presença digital da empresa.",
+        "beneficios": "Mais credibilidade digital.",
+        "etapas": "1. Briefing\n2. Desenvolvimento\n3. Revisão\n4. Publicação",
+        "recorrencia": "Hospedagem e manutenção conforme plano.",
+        "responsabilidades": "Enviar materiais e aprovar conteúdo.",
+        "limites": "Custos externos à parte.",
+    }
+    pdf = gerar_proposta_pdf({}, dados, compat=compat)
+    assert pdf.startswith(b"%PDF")
+    assert b"/Count 2" in pdf
+    assert b"https://www.instagram.com/flpsystems/" in pdf
+    assert b"/Subtype /Image" not in pdf
+
+
+def test_logo_vetorial_sem_rasterizacao():
+    from proposta_logo import CAMINHOS
+    assert len(CAMINHOS) == 35
+    assert all(cor and caminho.endswith(" h") for cor, caminho in CAMINHOS)
