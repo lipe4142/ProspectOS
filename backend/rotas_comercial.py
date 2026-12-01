@@ -329,17 +329,9 @@ def normalizar_instagram(valor):
     return "https://www.instagram.com/" + perfil.group(1) + "/"
 
 
-def inserir_qr_instagram(pdf, url):
-    """QR vetorial local, com quiet zone de quatro módulos e link clicável."""
-    try:
-        import qrcode
-    except ImportError as exc:
-        raise RuntimeError("Dependência qrcode indisponível.") from exc
-    qr = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_M, box_size=1, border=4)
-    qr.add_data(url)
-    qr.make(fit=True)
-    matriz = qr.get_matrix()
-    altura = 29
+def inserir_instagram(pdf, url):
+    """Card de Instagram com link clicável, sem QR Code ou dependência externa."""
+    altura = 21
     if pdf.will_page_break(altura + 2):
         pdf.add_page()
     y = pdf.get_y() + 2
@@ -348,36 +340,24 @@ def inserir_qr_instagram(pdf, url):
     pdf.set_fill_color(*_BRANCO)
     pdf.set_line_width(.35)
     pdf.rect(x, y, 118, altura, "DF", round_corners=True, corner_radius=3)
-    tamanho = 25
-    passo = tamanho / len(matriz)
-    pdf.set_fill_color(*_PRETO)
-    for i, linha in enumerate(matriz):
-        inicio = None
-        for j, escuro in enumerate(linha + [False]):
-            if escuro and inicio is None:
-                inicio = j
-            elif not escuro and inicio is not None:
-                pdf.rect(x+3+inicio*passo, y+2+i*passo, (j-inicio)*passo, passo, "F")
-                inicio = None
-    pdf.link(x+3,y+2,tamanho,tamanho,url)
-    pdf.set_draw_color(*_LARANJA)
-    pdf.line(x+31,y+5,x+31,y+24)
-    # Ícone de câmera do Instagram, desenhado em vetor.
     pdf.set_line_width(.65)
-    pdf.rect(x+36,y+9,9,9,round_corners=True,corner_radius=2)
-    pdf.ellipse(x+38.5,y+11.5,4,4)
-    pdf.ellipse(x+42.5,y+10.5,1,1)
+    pdf.rect(x+12,y+5,11,11,round_corners=True,corner_radius=2.5)
+    pdf.ellipse(x+15,y+8,5,5)
+    pdf.ellipse(x+20,y+6.5,1,1)
+    pdf.set_line_width(.35)
+    pdf.line(x+29,y+4,x+29,y+17)
     pdf.set_text_color(*_PRETO)
     pdf.set_font("Helvetica","B",12)
-    pdf.set_xy(x+48,y+5)
-    pdf.cell(67,6,"Acesse nosso Instagram",link=url)
+    pdf.set_xy(x+34,y+3)
+    pdf.cell(80,7,"Acesse nosso Instagram",link=url)
     pdf.set_font("Helvetica","",10)
     perfil = "@" + url.rstrip("/").split("/")[-1]
-    while pdf.get_string_width(perfil)>66 and pdf.font_size_pt>7:
+    while pdf.get_string_width(perfil)>78 and pdf.font_size_pt>7:
         pdf.set_font_size(pdf.font_size_pt-1)
-    pdf.set_xy(x+48,y+13)
-    pdf.cell(67,6,perfil,link=url)
-    pdf.set_y(y+altura)
+    pdf.set_xy(x+34,y+11)
+    pdf.cell(80,6,perfil,link=url)
+    pdf.link(x,y,29,altura,url)
+    pdf.set_xy(10,y+altura)
 
 
 def gerar_proposta_pdf(lead, dados, *, usar_logo=True, compat=False, emergencia=False):
@@ -576,7 +556,7 @@ def gerar_proposta_pdf(lead, dados, *, usar_logo=True, compat=False, emergencia=
     pdf.multi_cell(190,5,_limpar("Proposta sujeita à aprovação das partes. Não constitui contrato."),align="C",new_x="LMARGIN",new_y="NEXT")
 
     if instagram:
-        inserir_qr_instagram(pdf, instagram)
+        inserir_instagram(pdf, instagram)
 
     if incluir and any(valor for _,valor in extras):
         pdf.add_page()
